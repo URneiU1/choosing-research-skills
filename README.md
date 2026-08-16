@@ -49,8 +49,14 @@ bash ~/.claude/skills/choosing-research-skills/scripts/install_packs.sh --list
 Everything is a dry run until you add `--yes`:
 
 ```bash
-bash scripts/install_packs.sh bio-tooling citations figures
+bash scripts/install_packs.sh --yes bio-tooling citations figures
 ```
+
+Five packs install automatically. Two cannot be installed from a shell — one
+because upstream only documents `curl … | bash`, and one because it installs
+through Claude Code slash commands — so the script prepares them and lists what
+is left to do by hand at the end. Installs are `--global` and non-interactive by
+default; pass `--agent codex` (or `cursor`, or `'*'`) to target a different host.
 
 ## Starting points
 
@@ -121,8 +127,10 @@ bash ~/.claude/skills/choosing-research-skills/scripts/install_packs.sh --list
 **不加 `--yes` 一律是干跑**，只打印不执行：
 
 ```bash
-bash scripts/install_packs.sh bio-tooling citations figures
+bash scripts/install_packs.sh --yes bio-tooling citations figures
 ```
+
+七个包里**五个会自动装完**。另外两个装不了：一个的官方装法只有 `curl … | bash`，另一个要通过 Claude Code 的 slash command 安装——脚本会替你把前置工作做好，并在结尾单独列出还需要你手动做的步骤。安装默认走 `--global` 且非交互；要装到别的 agent 用 `--agent codex`（或 `cursor`、`'*'`）。
 
 ### 按领域的起步组合
 

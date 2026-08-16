@@ -12,6 +12,8 @@ set -u
 YES=0
 ACTION=""
 PACKS=""
+AGENT="claude-code"
+MANUAL=""
 
 # Keep in sync with references/packs.md.
 ALL_PACKS="bio-tooling figures methodology pipeline polishing citations search"
@@ -20,17 +22,19 @@ usage() {
   cat <<'EOF'
 Usage:
   install_packs.sh --list
-  install_packs.sh [--yes] <pack> [<pack> ...]
+  install_packs.sh [--yes] [--agent NAME] <pack> [<pack> ...]
   install_packs.sh [--yes] --all
 
-Packs:
+Packs that install automatically:
   bio-tooling   K-Dense-AI/scientific-agent-skills     bioinformatics and chemistry tooling (~241 MB)
-  figures       Yuan1z0825/nature-skills               figure validation, Nature-family style, statistics
-  methodology   Boom5426/Nature-Paper-Skills           layered revision method, claim-source verification
-  pipeline      Imbad0202/academic-research-skills     full topic-to-submission pipeline (context heavy)
+  figures       Yuan1z0825/nature-skills               figure validation and Nature-family style
   polishing     bahayonghang/academic-writing-skills   LaTeX/Typst polish, GB/T 7714, submission gates
   citations     URneiU1/verifying-citations            does the cited work exist (DBLP+OpenAlex+Crossref)
   search        ykdojo/paper-search                    OpenAlex literature search, 10 KB
+
+Packs that need one manual step (the script prepares it and tells you):
+  methodology   Boom5426/Nature-Paper-Skills           upstream installs via curl|bash - you review it first
+  pipeline      Imbad0202/academic-research-skills     installs via Claude Code slash commands, not a shell
 
 Recommended starting points:
   computer science   citations search figures
@@ -39,9 +43,10 @@ Recommended starting points:
   thesis in Chinese  polishing citations
 
 Options:
-  --yes    actually run the commands (default is a dry run)
-  --all    every pack; rarely a good idea, they contradict each other
-  --list   describe the packs and exit
+  --yes           actually run the commands (default is a dry run)
+  --agent NAME    target agent host: claude-code (default), codex, cursor, '*'
+  --all           every pack; rarely a good idea, they contradict each other
+  --list          describe the packs and exit
 EOF
 }
 
@@ -65,37 +70,43 @@ need() {
   return 0
 }
 
-skills_home() {
-  # Claude Code reads ~/.claude/skills; npx skills resolves hosts itself.
-  printf '%s/.claude/skills' "$HOME"
-}
+skills_home() { printf '%s/.claude/skills' "$HOME"; }
 
+remember_manual() { MANUAL="$MANUAL
+  $1"; }
+
+# --global, or npx installs into whatever project directory you happen to be in.
+# --yes, or it stops on an interactive prompt and the script hangs.
 install_npx_pack() {
-  repo="$1"
+  repo="$1"; shift
   need npx "Install Node.js 18 or newer from https://nodejs.org/" || return 1
-  run npx skills add "$repo"
+  run npx skills add "$repo" --global --agent "$AGENT" --yes "$@"
 }
 
 pack_bio_tooling() {
   step "bio-tooling  K-Dense-AI/scientific-agent-skills"
-  say "   148 skills over ~78 databases. The repository is about 241 MB."
+  say "   148 skills over ~78 databases. The repository is about 241 MB, so"
+  say "   expect a slow first install."
   say "   Do NOT install K-Dense-AI/claude-scientific-writer instead - that is a"
   say "   shell whose core features require paid Parallel and OpenRouter keys."
-  install_npx_pack K-Dense-AI/scientific-agent-skills
-  say "   Many skills shell out to Python through uv:"
+  install_npx_pack K-Dense-AI/scientific-agent-skills || return 1
+  say "   Many of its skills shell out to Python through uv. If you need those:"
   say "     curl -LsSf https://astral.sh/uv/install.sh | sh"
-  say "   (review that installer yourself before running it)"
+  say "   Review that installer yourself before running it."
 }
 
 pack_figures() {
   step "figures  Yuan1z0825/nature-skills"
-  say "   Install ONE of nature-writing / nature-polishing, never both: they"
-  say "   duplicate ~22 fragment pairs that have already drifted apart."
-  say "   List what is available first:"
-  run npx skills add Yuan1z0825/nature-skills --list
-  say "   Then add the ones you want, with the shared support pack, e.g.:"
-  say "     npx skills add Yuan1z0825/nature-skills --skill nature-figure \\"
-  say "       --skill nature-shared --yes --copy"
+  say "   Installing nature-figure plus the shared support pack it depends on."
+  say "   Deliberately NOT installing nature-writing and nature-polishing: they"
+  say "   duplicate ~22 fragment pairs that have already drifted apart, and"
+  say "   installing both makes the agent contradict itself. Pick one by hand:"
+  say "     npx skills add Yuan1z0825/nature-skills --global --agent $AGENT \\"
+  say "       --skill nature-writing --skill nature-shared --yes --copy"
+  install_npx_pack Yuan1z0825/nature-skills \
+    --skill nature-figure --skill nature-shared --copy || return 1
+  say "   See every skill this pack offers with:"
+  say "     npx skills add Yuan1z0825/nature-skills --list"
 }
 
 pack_methodology() {
@@ -105,13 +116,13 @@ pack_methodology() {
   tmp="${TMPDIR:-/tmp}/nature-paper-skills-install.sh"
   need curl "Install curl, or clone the repository by hand." || return 1
   run curl -fsSL -o "$tmp" \
-    https://raw.githubusercontent.com/Boom5426/Nature-Paper-Skills/main/install.sh
+    https://raw.githubusercontent.com/Boom5426/Nature-Paper-Skills/main/install.sh || return 1
   if [ "$YES" -eq 1 ] && [ -s "$tmp" ]; then
     say "   saved to $tmp ($(wc -l <"$tmp" | tr -d ' ') lines)"
-    say "   Read it, then run:  bash $tmp"
-  else
-    say "   Then read it and run:  bash $tmp"
   fi
+  say "   MANUAL STEP - read it, then run it yourself:"
+  say "     less $tmp && bash $tmp"
+  remember_manual "methodology: read then run  bash $tmp"
 }
 
 pack_pipeline() {
@@ -119,10 +130,11 @@ pack_pipeline() {
   say "   Context cost: its SKILL.md files are 36-50 KB each (~13k tokens), and"
   say "   there are four. Install as a plugin and invoke it deliberately."
   say "   Licence is NOASSERTION - read its terms before reusing content."
-  say "   These are Claude Code slash commands, not shell commands. Paste into"
-  say "   a Claude Code session:"
+  say "   MANUAL STEP - these are Claude Code slash commands, not shell commands."
+  say "   Paste them into a Claude Code session:"
   say "     /plugin marketplace add Imbad0202/academic-research-skills"
   say "     /plugin install academic-research-skills"
+  remember_manual "pipeline: paste the two /plugin commands into Claude Code"
 }
 
 pack_polishing() {
@@ -170,6 +182,10 @@ while [ $# -gt 0 ]; do
     --yes)  YES=1 ;;
     --all)  PACKS="$ALL_PACKS" ;;
     --list) ACTION=list ;;
+    --agent)
+      shift
+      [ $# -gt 0 ] || { warn "--agent needs a value"; exit 2; }
+      AGENT="$1" ;;
     -h|--help) usage; exit 0 ;;
     -*) warn "unknown option: $1"; usage; exit 2 ;;
     *)  PACKS="$PACKS $1" ;;
@@ -177,7 +193,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-if [ "$ACTION" = list ] || [ -z "${PACKS// /}" ]; then
+if [ "$ACTION" = list ] || [ -z "$(printf '%s' "$PACKS" | tr -d ' ')" ]; then
   usage
   exit 0
 fi
@@ -185,6 +201,7 @@ fi
 if [ "$YES" -eq 0 ]; then
   say "DRY RUN - showing what would happen. Add --yes to run it."
 fi
+say "Target agent: $AGENT   (change with --agent)"
 
 status=0
 for pack in $PACKS; do
@@ -195,8 +212,15 @@ step "done"
 if [ "$YES" -eq 0 ]; then
   say "Nothing was installed. Re-run with --yes once the plan looks right."
 else
-  say "Installed into $(skills_home) or your host's skills directory."
-  say "Restart your agent session so it picks up the new skills."
+  say "Installed globally for $AGENT. Restart your agent session to pick them up."
+  say "Check what landed:  npx skills list --global --agent $AGENT"
 fi
+
+if [ -n "$(printf '%s' "$MANUAL" | tr -d ' \n')" ]; then
+  say ""
+  say "STILL TO DO BY HAND:$MANUAL"
+fi
+
+say ""
 say "Read references/packs.md before adding more; the packs contradict each other."
 exit $status
