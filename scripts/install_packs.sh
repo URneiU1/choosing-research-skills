@@ -136,13 +136,22 @@ pack_methodology() {
 pack_pipeline() {
   step "pipeline  Imbad0202/academic-research-skills"
   say "   Context cost: its SKILL.md files are 36-50 KB each (~13k tokens), and"
-  say "   there are four. Install as a plugin and invoke it deliberately."
+  say "   there are four. Invoke it deliberately rather than leaving it resident."
   say "   Licence is NOASSERTION - read its terms before reusing content."
-  say "   MANUAL STEP - these are Claude Code slash commands, not shell commands."
-  say "   Paste them into a Claude Code session:"
-  say "     /plugin marketplace add Imbad0202/academic-research-skills"
-  say "     /plugin install academic-research-skills"
-  remember_manual "pipeline: paste the two /plugin commands into Claude Code"
+  if [ "$AGENT" = "codex" ]; then
+    # Codex has its own distribution, installed by real shell commands.
+    say "   Using the Codex-native distribution (single \$academic-research-suite"
+    say "   skill with ars-* aliases) rather than the Claude Code plugin."
+    need codex "Install the Codex CLI first." || return 1
+    run codex plugin marketplace add Imbad0202/academic-research-skills-codex --ref main || return 1
+    run codex plugin add ars-codex@ars-codex
+  else
+    say "   MANUAL STEP - these are Claude Code slash commands, not shell commands."
+    say "   Paste them into a Claude Code session:"
+    say "     /plugin marketplace add Imbad0202/academic-research-skills"
+    say "     /plugin install academic-research-skills"
+    remember_manual "pipeline: paste the two /plugin commands into Claude Code"
+  fi
 }
 
 pack_polishing() {
