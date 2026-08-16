@@ -70,7 +70,15 @@ need() {
   return 0
 }
 
-skills_home() { printf '%s/.claude/skills' "$HOME"; }
+# Each host reads a different directory. Only matters for packs installed by
+# git clone; npx skills resolves the host itself.
+skills_home() {
+  case "$AGENT" in
+    codex)  printf '%s/.codex/skills' "$HOME" ;;
+    cursor) printf '%s/.cursor/skills' "$HOME" ;;
+    *)      printf '%s/.claude/skills' "$HOME" ;;
+  esac
+}
 
 remember_manual() { MANUAL="$MANUAL
   $1"; }
